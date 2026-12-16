@@ -153,7 +153,7 @@
       아래에서 먹구름 폭풍이 차오릅니다. <b>스페이스</b>를 눌러 날갯짓으로 고도를 올리고 <b>방향키</b>로 휘세요.<br>
       <b>여의주</b>를 잇달아 먹으면 콤보가 쌓이고, <b>황금 승천문</b>을 가운데로 통과하면 폭풍이 멀어집니다.<br>
       가파르게 떨어지며 적에게 돌진하면 물리칠 수 있습니다. <b>1500m</b>에 오르면 승천 성공입니다.<br>
-      제한 시간은 <b>4분</b>입니다. 시간이 다하면 승천 실패입니다. 고도가 오를수록 적이 많아지고 빨라집니다.<br>
+      제한 시간은 <b>4분</b>입니다. 시간이 다하면 승천 실패입니다. 적은 계속 몰려오고 고도가 오를수록 더 많아지고 빨라집니다.<br>
       여의주를 모아 레벨업하면 무기·패시브 <b>3개 중 하나</b>를 고릅니다. 쌓인 영혼석으로는 다음 출발부터 적용되는 영구 강화를 삽니다.
     </div>
     <div class="desc" id="meta-panel">
@@ -315,7 +315,7 @@ const SPRITE_KEYS = ["snake", "imugi", "dragon"];
 /* ================= 상태 ================= */
 const GOAL_ALT = 1500;
 const TIME_LIMIT = 240; // 4분 제한
-let timeWarned30 = false, nextMilestone = 500, swarmTimer = 35;
+let timeWarned30 = false, nextMilestone = 500, swarmTimer = 22, pressureTimer = 1.2;
 let state = "menu"; // menu | playing | paused | won | over
 let t = 0, playTime = 0;
 let score = 0, scoreFrac = 0, orbCount = 0, xp = 0, stage = 0;
@@ -636,18 +636,21 @@ function spawnPattern(alt) {
   const roll = Math.random();
   const ww = worldW();
   const frac = altFracOf(alt);
-  // 고도가 오를수록 적 패턴 비중이 커진다: 18% -> 최대 38%
-  const enemyP = clamp(0.18 + frac * 0.20, 0.18, 0.38);
-  const windP = 0.10;
-  const ringP = 0.14;
+  // 적이 많다: 패턴의 30~52%가 적 무리다
+  const enemyP = clamp(0.30 + frac * 0.22, 0.30, 0.52);
+  const windP = 0.08;
+  const ringP = 0.10;
   if (roll < enemyP) {
-    // 적 (가끔 무리)
+    // 적 무리: 기본 1마리 + 체인으로 더 붙는다
     spawnEnemyAt(pickEnemyType(alt), alt);
-    if (Math.random() < 0.35 + frac * 0.25) {
+    if (Math.random() < 0.55 + frac * 0.2) {
       spawnEnemyAt(Math.random() < 0.6 ? "crow" : "moth", alt + rand(2, 5));
     }
-    if (frac > 0.45 && Math.random() < 0.3) {
-      spawnEnemyAt(pickEnemyType(alt), alt + rand(4, 7));
+    if (Math.random() < 0.35 + frac * 0.25) {
+      spawnEnemyAt(pickEnemyType(alt), alt + rand(4, 8));
+    }
+    if (frac > 0.35 && Math.random() < 0.3) {
+      spawnEnemyAt(Math.random() < 0.7 ? "crow" : "moth", alt + rand(6, 10));
     }
   } else if (roll < enemyP + windP) {
     // 바람 기둥
@@ -671,7 +674,7 @@ function spawnSwarm() {
   // 주기적으로 몰려오는 적 무리: 플레이어 위쪽 고도부터 가로질러 온다
   const ww = worldW();
   const baseAlt = player.wy + 26;
-  const n = 6 + Math.floor(rand(0, 3));
+  const n = 9 + Math.floor(rand(0, 4));
   for (let i = 0; i < n; i++) {
     const side = i % 2 === 0;
     const type = player.wy > 400 && Math.random() < 0.25 ? "eagle" : (Math.random() < 0.6 ? "crow" : "moth");
@@ -684,11 +687,28 @@ function spawnSwarm() {
   showBanner("적 무리 출현!", "몰려온다 — 돌진으로 뚫거나 피하세요", 1.8);
   sfx.hurt();
 }
+function updateEnemyPressure(dt) {
+  // 계속 몰려오는 적: 동시 마릿수를 고도/시간에 맞춰 유지한다
+  pressureTimer -= dt;
+  if (pressureTimer > 0) return;
+  const frac = altFracOf(player.wy);
+  const target = Math.round(7 + frac * 15);
+  const alive = enemies.reduce((n, e) => n + (e.dead ? 0 : 1), 0);
+  if (alive < target) {
+    const count = alive < target - 4 ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      const alt = player.wy + rand(2, 26);
+      spawnEnemyAt(pickEnemyType(alt), alt);
+    }
+  }
+  pressureTimer = rand(1.1, 2.0) * (1 - frac * 0.3);
+}
+
 function ensureSpawned() {
   const topAlt = camAlt + H() / pxm();
   while (spawnCursor < topAlt + 35) {
     spawnPattern(spawnCursor);
-    const stepBase = lerp(14.5, 8.5, altFracOf(spawnCursor));
+    const stepBase = lerp(11, 6.5, altFracOf(spawnCursor));
     spawnCursor += rand(stepBase * 0.8, stepBase * 1.2);
   }
   // 월드 구름 유지
@@ -828,7 +848,7 @@ function killEnemy(e) {
     updateHud();
   }
   // 가끔 작은 여의주 드롭
-  if (Math.random() < 0.4) {
+  if (Math.random() < 0.55) {
     pearls.push({ wx: e.wx, wy: e.wy, r: 0.7, golden: false, phase: rand(0, TAU), taken: false });
   }
 }
@@ -1531,12 +1551,13 @@ function update(dt) {
         return;
       }
     }
-    // 적 무리 주기 소환
+    // 적 무리 주기 소환 + 계속 몰려오는 압박 스폰
     swarmTimer -= dt;
     if (swarmTimer <= 0) {
       spawnSwarm();
-      swarmTimer = rand(36, 48) * (1 - altFracOf(player.wy) * 0.25);
+      swarmTimer = rand(18, 26) * (1 - altFracOf(player.wy) * 0.2);
     }
+    updateEnemyPressure(dt);
     updatePlayer(dt);
     // 카메라 결과로 화면 좌표 갱신 (updatePlayer에서 계산됨)
     updateStorm(dt);
@@ -1603,7 +1624,7 @@ function resetWorld() {
   runAwarded = false; lastStonesEarned = 0; currentChoices = [];
   combo = 0; comboTimer = 0; maxCombo = 0;
   stormAlt = -25; stormHitTimer = 0; stamina = 100;
-  timeWarned30 = false; nextMilestone = 500; swarmTimer = 35;
+  timeWarned30 = false; nextMilestone = 500; swarmTimer = 22; pressureTimer = 1.2;
   spawnCursor = 14; endless = false; wonShown = false;
   invuln = 0; mouthOpen = 0; shake = 0; flash = 0;
   pearls = []; rings = []; enemies = []; winds = []; cloudsW = [];
