@@ -127,16 +127,17 @@
       <div id="altitude">0m</div>
       <div id="altitude-sub">승천문까지 1500m</div>
       <div style="height:8px;width:170px;max-width:40vw;background:rgba(255,255,255,.16);border-radius:4px;overflow:hidden;margin-top:6px"><div id="stam-fill" style="height:100%;width:100%;background:#7ec8e3"></div></div>
-      <div id="gauge-label" style="margin-top:2px">날갯짓 체력</div>
+      <div style="font-size:11px;margin-top:2px;opacity:.9">날갯짓 체력</div>
       <div id="stage-name">뱀</div>
       <div id="gauge-track"><div id="gauge-fill"></div></div>
-      <div id="gauge-label">이무기까지 12</div>
+      <div id="gauge-label">이무기까지 25</div>
       <div id="level-line" style="font-size:13px;font-weight:800;margin-top:6px;color:#7ec8e3">Lv 1</div>
       <div style="height:7px;width:170px;max-width:40vw;background:rgba(255,255,255,.16);border-radius:4px;overflow:hidden;margin-top:3px"><div id="level-fill" style="height:100%;width:0%;background:#7ec8e3"></div></div>
     </div>
     <div class="hud-box" id="hud-right">
       <div id="hearts">♥♥♥</div>
       <div id="score">0점</div>
+      <div id="time-left" style="font-size:19px;font-weight:900;color:#ffe08a">4:00</div>
       <div><span id="combo-box"></span><div id="combo-track"><div id="combo-fill"></div></div></div>
       <div id="storm-dist">먹구름까지 —</div>
     </div>
@@ -152,6 +153,7 @@
       아래에서 먹구름 폭풍이 차오릅니다. <b>스페이스</b>를 눌러 날갯짓으로 고도를 올리고 <b>방향키</b>로 휘세요.<br>
       <b>여의주</b>를 잇달아 먹으면 콤보가 쌓이고, <b>황금 승천문</b>을 가운데로 통과하면 폭풍이 멀어집니다.<br>
       가파르게 떨어지며 적에게 돌진하면 물리칠 수 있습니다. <b>1500m</b>에 오르면 승천 성공입니다.<br>
+      제한 시간은 <b>4분</b>입니다. 시간이 다하면 승천 실패입니다. 고도가 오를수록 적이 많아지고 빨라집니다.<br>
       여의주를 모아 레벨업하면 무기·패시브 <b>3개 중 하나</b>를 고릅니다. 쌓인 영혼석으로는 다음 출발부터 적용되는 영구 강화를 삽니다.
     </div>
     <div class="desc" id="meta-panel">
@@ -312,6 +314,8 @@ const SPRITE_KEYS = ["snake", "imugi", "dragon"];
 
 /* ================= 상태 ================= */
 const GOAL_ALT = 1500;
+const TIME_LIMIT = 240; // 4분 제한
+let timeWarned30 = false, nextMilestone = 500, swarmTimer = 35;
 let state = "menu"; // menu | playing | paused | won | over
 let t = 0, playTime = 0;
 let score = 0, scoreFrac = 0, orbCount = 0, xp = 0, stage = 0;
@@ -402,6 +406,7 @@ const stormDistEl = document.getElementById("storm-dist");
 const stamFillEl = document.getElementById("stam-fill");
 const levelLineEl = document.getElementById("level-line");
 const levelFillEl = document.getElementById("level-fill");
+const timeLeftEl = document.getElementById("time-left");
 const bannerEl = document.getElementById("banner");
 const bannerText = document.getElementById("banner-text");
 const bannerSub = document.getElementById("banner-sub");
@@ -439,6 +444,11 @@ function updateHud() {
   if (state === "playing") {
     stormDistEl.textContent = gap < 0 ? "먹구름 속!" : ("먹구름까지 " + Math.floor(gap) + "m");
     stormDistEl.classList.toggle("danger", gap < 15);
+  }
+  if (timeLeftEl) {
+    const remainHud = Math.max(0, Math.ceil((endless ? 0 : TIME_LIMIT - playTime)));
+    timeLeftEl.textContent = endless ? "무한" : Math.floor(remainHud / 60) + ":" + String(remainHud % 60).padStart(2, "0");
+    timeLeftEl.style.color = (!endless && remainHud <= 30) ? "#ff8a75" : "#ffe08a";
   }
 }
 
@@ -493,7 +503,7 @@ function damagePlayer(why) {
   combo = 0; comboTimer = 0;
   if (why === "storm") floaterPx(player.x, player.y - 40, "먹구름!", "#ff8a75");
   updateHud();
-  if (hp <= 0) gameOver(false);
+  if (hp <= 0) gameOver("storm");
 }
 
 /* ================= roguelite: 강화 정의 / 레벨업 ================= */
@@ -596,50 +606,90 @@ const ENEMY_TYPES = {
 function addPearl(wx, wy, golden) {
   pearls.push({ wx: clamp(wx, 2, worldW() - 2), wy, r: golden ? 1.15 : 0.85, golden: !!golden, phase: rand(0, TAU), taken: false });
 }
+function altFracOf(alt) { return clamp(alt / GOAL_ALT, 0, 1); }
+function spawnEnemyAt(type, alt, wxOverride) {
+  const def = ENEMY_TYPES[type];
+  const ww = worldW();
+  const frac = altFracOf(alt);
+  const fromLeft = Math.random() < 0.5;
+  const elite = alt > 300 && Math.random() < 0.1 + frac * 0.08;
+  const hpBonus = (alt > 650 ? 1 : 0) + (alt > 1100 ? 1 : 0);
+  enemies.push({
+    type,
+    wx: wxOverride !== undefined ? wxOverride : (fromLeft ? -6 : ww + 6),
+    wy: alt + rand(0, 4),
+    dir: wxOverride !== undefined ? (wxOverride < ww / 2 ? 1 : -1) : (fromLeft ? 1 : -1),
+    speed: rand(7, 11) * (type === "eagle" || type === "crane" ? 0.65 : 1) * (elite ? 0.8 : 1) * (1 + frac * 0.45),
+    hp: (def.hp + hpBonus) * (elite ? 6 : 1), r: def.r * (elite ? 1.45 : 1),
+    phase: rand(0, TAU), shotCool: rand(1.5, 2.8), elite, dead: false, orbitCd: 0, slowUntil: 0,
+  });
+}
+function pickEnemyType(alt) {
+  const r2 = Math.random();
+  if (alt > 850 && r2 < 0.12) return "crane";
+  if (alt > 350 && r2 < 0.3) return "eagle";
+  if (alt > 250 && r2 < 0.48) return "goblin";
+  if (r2 < 0.38) return "moth";
+  return "crow";
+}
 function spawnPattern(alt) {
   const roll = Math.random();
   const ww = worldW();
-  if (roll < 0.42) {
+  const frac = altFracOf(alt);
+  // 고도가 오를수록 적 패턴 비중이 커진다: 18% -> 최대 38%
+  const enemyP = clamp(0.18 + frac * 0.20, 0.18, 0.38);
+  const windP = 0.10;
+  const ringP = 0.14;
+  if (roll < enemyP) {
+    // 적 (가끔 무리)
+    spawnEnemyAt(pickEnemyType(alt), alt);
+    if (Math.random() < 0.35 + frac * 0.25) {
+      spawnEnemyAt(Math.random() < 0.6 ? "crow" : "moth", alt + rand(2, 5));
+    }
+    if (frac > 0.45 && Math.random() < 0.3) {
+      spawnEnemyAt(pickEnemyType(alt), alt + rand(4, 7));
+    }
+  } else if (roll < enemyP + windP) {
+    // 바람 기둥
+    winds.push({ wx: rand(5, ww - 5), w: 6.5, wy0: alt, wy1: alt + rand(15, 22), dir: Math.random() < 0.5 ? -1 : 1 });
+  } else if (roll < enemyP + windP + ringP) {
+    // 황금 승천문 고리
+    rings.push({ wx: rand(6, ww - 6), wy: alt + 4, r: 2.5, passed: false, missed: false });
+  } else if (Math.random() < 0.65) {
     // 여의주 아치
     const cx = rand(6, ww - 6), golden = Math.random() < 0.1;
     for (let i = 0; i < 5; i++) {
       addPearl(cx + Math.sin(i * 0.9 - 1.8) * 2.2, alt + i * 1.7, golden && i === 2);
     }
-  } else if (roll < 0.62) {
+  } else {
     // 여의주 세로줄
     const cx = rand(4, ww - 4);
     for (let i = 0; i < 4; i++) addPearl(cx, alt + i * 2.0, false);
-  } else if (roll < 0.78) {
-    // 황금 승천문 고리
-    rings.push({ wx: rand(6, ww - 6), wy: alt + 4, r: 2.5, passed: false, missed: false });
-  } else if (roll < 0.88) {
-    // 바람 기둥
-    winds.push({ wx: rand(5, ww - 5), w: 6.5, wy0: alt, wy1: alt + rand(15, 22), dir: Math.random() < 0.5 ? -1 : 1 });
-  } else {
-    // 적
-    let type = "crow";
-    const r2 = Math.random();
-    if (alt > 850 && r2 < 0.12) type = "crane";
-    else if (alt > 350 && r2 < 0.3) type = "eagle";
-    else if (alt > 250 && r2 < 0.48) type = "goblin";
-    else if (r2 < 0.38) type = "moth";
-    const def = ENEMY_TYPES[type];
-    const fromLeft = Math.random() < 0.5;
-    const elite = alt > 300 && Math.random() < 0.1;
-    enemies.push({
-      type, wx: fromLeft ? -6 : ww + 6, wy: alt + rand(0, 4),
-      dir: fromLeft ? 1 : -1,
-      speed: rand(7, 11) * (type === "eagle" || type === "crane" ? 0.65 : 1) * (elite ? 0.8 : 1),
-      hp: def.hp * (elite ? 6 : 1), r: def.r * (elite ? 1.45 : 1),
-      phase: rand(0, TAU), shotCool: rand(1.5, 2.8), elite, dead: false, orbitCd: 0, slowUntil: 0,
-    });
   }
+}
+function spawnSwarm() {
+  // 주기적으로 몰려오는 적 무리: 플레이어 위쪽 고도부터 가로질러 온다
+  const ww = worldW();
+  const baseAlt = player.wy + 26;
+  const n = 6 + Math.floor(rand(0, 3));
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 === 0;
+    const type = player.wy > 400 && Math.random() < 0.25 ? "eagle" : (Math.random() < 0.6 ? "crow" : "moth");
+    const eAlt = baseAlt + i * 1.6;
+    spawnEnemyAt(type, eAlt, side ? -6 : ww + 6);
+    const e = enemies[enemies.length - 1];
+    e.dir = side ? 1 : -1;
+    e.wx = side ? -6 - i * 1.5 : ww + 6 + i * 1.5;
+  }
+  showBanner("적 무리 출현!", "몰려온다 — 돌진으로 뚫거나 피하세요", 1.8);
+  sfx.hurt();
 }
 function ensureSpawned() {
   const topAlt = camAlt + H() / pxm();
   while (spawnCursor < topAlt + 35) {
     spawnPattern(spawnCursor);
-    spawnCursor += rand(11, 17);
+    const stepBase = lerp(14.5, 8.5, altFracOf(spawnCursor));
+    spawnCursor += rand(stepBase * 0.8, stepBase * 1.2);
   }
   // 월드 구름 유지
   while (cloudsW.length < 26) {
@@ -707,6 +757,10 @@ function updatePlayer(dt) {
   scoreFrac += gained * 2;
   const add = Math.floor(scoreFrac);
   if (add > 0) { score += add; scoreFrac -= add; }
+  if (player.wy >= nextMilestone && nextMilestone < GOAL_ALT) {
+    showBanner(nextMilestone + "m 돌파!", "먹구름과 적들이 빨라집니다", 1.6);
+    nextMilestone += 500;
+  }
 
   // 카메라: 부드럽게 따라가고 위쪽을 조금 더 본다
   const targetCam = player.wy - player.vy * 0.55;
@@ -725,7 +779,7 @@ function updatePlayer(dt) {
 }
 
 function updateStorm(dt) {
-  let speed = clamp(2.8 + player.wy * 0.0035 + playTime * 0.015, 2.8, 9.5);
+  let speed = clamp(2.8 + player.wy * 0.003 + playTime * 0.012, 2.8, 9);
   // 멀어지면 따라잡는 고무줄: 폭풍이 적당한 거리에서 계속 압박한다
   const rubberGap = player.wy - stormAlt;
   if (rubberGap > 10) speed += clamp((rubberGap - 10) * 0.15, 0, 6);
@@ -1458,6 +1512,31 @@ function update(dt) {
   t += dt;
   if (state === "playing") {
     playTime += dt;
+    // 제한시간
+    if (!endless) {
+      const remain = TIME_LIMIT - playTime;
+      if (timeLeftEl) {
+        const c = Math.max(0, Math.ceil(remain));
+        timeLeftEl.textContent = Math.floor(c / 60) + ":" + String(c % 60).padStart(2, "0");
+        timeLeftEl.style.color = c <= 30 ? "#ff8a75" : "#ffe08a";
+      }
+      if (remain <= 30 && !timeWarned30) {
+        timeWarned30 = true;
+        showBanner("30초 남았습니다!", "승천문까지 서두르세요", 2);
+        sfx.hurt();
+      }
+      if (remain <= 0) {
+        gameOver("time");
+        updateFx(dt);
+        return;
+      }
+    }
+    // 적 무리 주기 소환
+    swarmTimer -= dt;
+    if (swarmTimer <= 0) {
+      spawnSwarm();
+      swarmTimer = rand(36, 48) * (1 - altFracOf(player.wy) * 0.25);
+    }
     updatePlayer(dt);
     // 카메라 결과로 화면 좌표 갱신 (updatePlayer에서 계산됨)
     updateStorm(dt);
@@ -1524,6 +1603,7 @@ function resetWorld() {
   runAwarded = false; lastStonesEarned = 0; currentChoices = [];
   combo = 0; comboTimer = 0; maxCombo = 0;
   stormAlt = -25; stormHitTimer = 0; stamina = 100;
+  timeWarned30 = false; nextMilestone = 500; swarmTimer = 35;
   spawnCursor = 14; endless = false; wonShown = false;
   invuln = 0; mouthOpen = 0; shake = 0; flash = 0;
   pearls = []; rings = []; enemies = []; winds = []; cloudsW = [];
@@ -1569,6 +1649,8 @@ function awardRunEnd(won) {
   renderMetaShop();
 }
 function gameWon() {
+  const timeBonus = endless ? 0 : Math.ceil(Math.max(0, TIME_LIMIT - playTime)) * 20;
+  score += timeBonus;
   awardRunEnd(true);
   state = "won";
   flash = 1;
@@ -1576,20 +1658,25 @@ function gameWon() {
   sfx.evolve();
   winStats.innerHTML =
     "최종 진화 <b>" + STAGES[stage].name + "</b> &nbsp;·&nbsp; 점수 <b>" + score + "점</b><br>" +
-    "여의주 <b>" + orbCount + "개</b> &nbsp;·&nbsp; 최대 콤보 <b>" + maxCombo + "</b> &nbsp;·&nbsp; 레벨 <b>" + level + "</b> &nbsp;·&nbsp; 시간 <b>" + fmtTime(playTime) + "</b><br>영혼석 <b>+" + lastStonesEarned + "개</b> 획득 (상점에서 강화 구매 가능)";
+    "여의주 <b>" + orbCount + "개</b> &nbsp;·&nbsp; 최대 콤보 <b>" + maxCombo + "</b> &nbsp;·&nbsp; 레벨 <b>" + level + "</b> &nbsp;·&nbsp; 시간 <b>" + fmtTime(playTime) + "</b> (보너스 +" + timeBonus + "점)<br>영혼석 <b>+" + lastStonesEarned + "개</b> 획득 (상점에서 강화 구매 가능)";
   setTimeout(() => { if (state === "won") winScreen.classList.remove("hidden"); }, 700);
   touchUi.classList.remove("playing");
 }
-function gameOver(won) {
+function gameOver(reason) {
   awardRunEnd(false);
   state = "over";
   burstPx(player.x, player.y, STAGES[stage] ? "#ffd97a" : "#ffffff", 30, 260);
   shake = 14;
   sfx.boom();
-  overTitle.textContent = "폭풍에 잡힘";
-  overSub.textContent = stage === 2 ? "용이 되었지만 폭풍을 넘지 못했습니다"
-    : stage === 1 ? "이무기까지 컸지만 승천은 못했습니다"
-    : "먹구름이 뱀을 삼켰습니다";
+  if (reason === "time") {
+    overTitle.textContent = "시간 초과";
+    overSub.textContent = "제한 시간 안에 1500m 승천문에 닿지 못했습니다";
+  } else {
+    overTitle.textContent = "폭풍에 잡힘";
+    overSub.textContent = stage === 2 ? "용이 되었지만 폭풍을 넘지 못했습니다"
+      : stage === 1 ? "이무기까지 컸지만 승천은 못했습니다"
+      : "먹구름이 뱀을 삼켰습니다";
+  }
   overStats.innerHTML =
     "닿은 고도 <b>" + Math.max(0, Math.floor(player.wy)) + "m</b> &nbsp;·&nbsp; 최종 진화 <b>" + STAGES[stage].name + "</b><br>" +
     "점수 <b>" + score + "점</b> &nbsp;·&nbsp; 여의주 <b>" + orbCount + "개</b> &nbsp;·&nbsp; 최대 콤보 <b>" + maxCombo + "</b> &nbsp;·&nbsp; 레벨 <b>" + level + "</b> &nbsp;·&nbsp; 시간 <b>" + fmtTime(playTime) + "</b><br>영혼석 <b>+" + lastStonesEarned + "개</b> 획득 (상점에서 강화 구매 가능)";
