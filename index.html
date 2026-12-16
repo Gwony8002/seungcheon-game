@@ -69,6 +69,33 @@
   .btn-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
   .evo-line { margin-top: 14px; font-size: 14px; color: #d9e6dd; }
 
+  /* 레벨업 카드 / 메타 상점 */
+  #cards { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-top: 20px; max-width: 92vw; }
+  .card {
+    width: 198px; min-height: 178px; text-align: left; cursor: pointer;
+    font-family: inherit; color: #f3ead8; background: rgba(18,28,36,.92);
+    border: 2px solid rgba(255,217,122,.45); border-radius: 10px; padding: 16px 14px;
+  }
+  .card:hover, .card:focus-visible { border-color: #ffd97a; outline: none; }
+  .card:active { transform: translateY(2px); }
+  .card-type { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: #7ec8e3; }
+  .card-name { font-size: 21px; font-weight: 900; margin-top: 4px; color: #ffe9ad; }
+  .card-level { font-size: 13px; font-weight: 800; color: #ffb35c; margin-top: 3px; }
+  .card-desc { font-size: 13.5px; line-height: 1.5; margin-top: 8px; opacity: .92; }
+  .card-key { font-size: 11px; opacity: .6; margin-top: 10px; }
+  #meta-panel { text-align: left; }
+  .meta-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid rgba(243,234,216,.14); }
+  .meta-row:first-child { border-top: 0; }
+  .meta-name { font-weight: 800; font-size: 14px; }
+  .meta-effect { font-size: 12px; opacity: .82; }
+  .meta-buy {
+    pointer-events: auto; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 800;
+    color: #241a08; background: #e8b64c; border: 0; border-bottom: 3px solid #a97c22;
+    border-radius: 6px; padding: 7px 12px; white-space: nowrap;
+  }
+  .meta-buy:disabled { background: #5a5348; color: #b8ab90; border-bottom-color: #3c372e; cursor: default; }
+  .meta-buy:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
   #banner {
     position: absolute; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none;
     opacity: 0; transform: scale(.85); transition: opacity .3s ease, transform .3s ease;
@@ -104,6 +131,8 @@
       <div id="stage-name">뱀</div>
       <div id="gauge-track"><div id="gauge-fill"></div></div>
       <div id="gauge-label">이무기까지 12</div>
+      <div id="level-line" style="font-size:13px;font-weight:800;margin-top:6px;color:#7ec8e3">Lv 1</div>
+      <div style="height:7px;width:170px;max-width:40vw;background:rgba(255,255,255,.16);border-radius:4px;overflow:hidden;margin-top:3px"><div id="level-fill" style="height:100%;width:0%;background:#7ec8e3"></div></div>
     </div>
     <div class="hud-box" id="hud-right">
       <div id="hearts">♥♥♥</div>
@@ -122,10 +151,23 @@
     <div class="desc">
       아래에서 먹구름 폭풍이 차오릅니다. <b>스페이스</b>를 눌러 날갯짓으로 고도를 올리고 <b>방향키</b>로 휘세요.<br>
       <b>여의주</b>를 잇달아 먹으면 콤보가 쌓이고, <b>황금 승천문</b>을 가운데로 통과하면 폭풍이 멀어집니다.<br>
-      가파르게 떨어지며 적에게 돌진하면 물리칠 수 있습니다. <b>1500m</b>에 오르면 승천 성공입니다.
+      가파르게 떨어지며 적에게 돌진하면 물리칠 수 있습니다. <b>1500m</b>에 오르면 승천 성공입니다.<br>
+      여의주를 모아 레벨업하면 무기·패시브 <b>3개 중 하나</b>를 고릅니다. 쌓인 영혼석으로는 다음 출발부터 적용되는 영구 강화를 삽니다.
+    </div>
+    <div class="desc" id="meta-panel">
+      <div id="records-line" style="font-weight:800;color:#ffd97a">기록 없음</div>
+      <div style="font-size:12px;opacity:.85;margin:4px 0 6px">영혼석 상점 — 강화는 다음 출발부터 적용되고 실패해도 기록은 지워지지 않습니다.</div>
+      <div id="meta-shop"></div>
+      <div id="save-warning" style="display:none;color:#ff8a75;font-weight:700;margin-top:6px">저장 실패: 이 브라우저에서 기록을 저장하지 못했습니다.</div>
     </div>
     <button class="btn" id="start-btn" type="button">오르기 시작</button>
     <div class="evo-line">아래 먹구름에 잡히면 체력이 줄어듭니다</div>
+  </div>
+
+  <div class="overlay hidden" id="levelup-screen">
+    <div class="title-sub" style="font-size:26px;color:#ffe08a">레벨 업! 강화 선택</div>
+    <div id="cards"></div>
+    <div class="evo-line">클릭하거나 숫자 1 · 2 · 3 을 누르세요</div>
   </div>
 
   <div class="overlay hidden" id="win-screen">
@@ -188,6 +230,78 @@ function photoReady(key) {
   return !!(im && im.complete && im.naturalWidth > 0);
 }
 
+/* ================= 메타 성장 (영혼석 상점, 저장됨) ================= */
+const META_DEFS = [
+  { id: "vitalityMeta", name: "튼튼한 비늘", effect: "최대 체력 +1", base: 3, max: 3 },
+  { id: "magnetMeta", name: "넓은 자석", effect: "여의주 흡수 범위 +1.5m", base: 2, max: 3 },
+  { id: "staminaMeta", name: "긴 날갯짓", effect: "날갯짓 체력 회복 +20%", base: 2, max: 3 },
+  { id: "comboMeta", name: "콤보 기억", effect: "콤보 유지 시간 +0.8초", base: 2, max: 3 },
+];
+const META_KEY = "seungcheon-meta-v2";
+function defaultMeta() {
+  return { stones: 0, bestAlt: 0, ascensions: 0, bestCombo: 0, up: { vitalityMeta: 0, magnetMeta: 0, staminaMeta: 0, comboMeta: 0 } };
+}
+function showSaveWarning() {
+  try {
+    const el = document.getElementById("save-warning");
+    if (el) el.style.display = "block";
+  } catch (e) { /* 무시 */ }
+}
+function loadMeta() {
+  const m = defaultMeta();
+  try {
+    const raw = localStorage.getItem(META_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        m.stones = Math.max(0, parsed.stones | 0);
+        m.bestAlt = Math.max(0, parsed.bestAlt | 0);
+        m.ascensions = Math.max(0, parsed.ascensions | 0);
+        m.bestCombo = Math.max(0, parsed.bestCombo | 0);
+        if (parsed.up) for (const d of META_DEFS) m.up[d.id] = clamp(parsed.up[d.id] | 0, 0, d.max);
+      }
+    }
+  } catch (e) { showSaveWarning(); }
+  return m;
+}
+function saveMeta() {
+  try { localStorage.setItem(META_KEY, JSON.stringify(meta)); }
+  catch (e) { showSaveWarning(); }
+}
+const meta = loadMeta();
+function metaCost(def) { return def.base * ((meta.up[def.id] || 0) + 1); }
+function buyMeta(id) {
+  const def = META_DEFS.find(d => d.id === id);
+  if (!def) return;
+  const lv = meta.up[id] || 0;
+  if (lv >= def.max) return;
+  const cost = metaCost(def);
+  if (meta.stones < cost) return;
+  meta.stones -= cost;
+  meta.up[id] = lv + 1;
+  saveMeta();
+  renderMetaShop();
+  updateHud();
+}
+function renderMetaShop() {
+  const recEl = document.getElementById("records-line");
+  const shopEl = document.getElementById("meta-shop");
+  if (recEl) {
+    recEl.textContent = "최고 고도 " + meta.bestAlt + "m · 승천 " + meta.ascensions + "회 · 최고 콤보 " + meta.bestCombo + " · 영혼석 " + meta.stones + "개";
+  }
+  if (!shopEl) return;
+  shopEl.innerHTML = META_DEFS.map(def => {
+    const lv = meta.up[def.id] || 0;
+    const maxed = lv >= def.max;
+    const cost = metaCost(def);
+    const disabled = maxed || meta.stones < cost;
+    return "<div class=\"meta-row\"><div><div class=\"meta-name\">" + def.name + " Lv." + lv + "</div>" +
+      "<div class=\"meta-effect\">" + def.effect + "</div></div>" +
+      "<button type=\"button\" class=\"meta-buy\" data-id=\"" + def.id + "\"" + (disabled ? " disabled" : "") + ">" +
+      (maxed ? "최대" : "강화 " + cost + "석") + "</button></div>";
+  }).join("");
+}
+
 /* ================= 진화 단계 ================= */
 const STAGES = [
   { name: "뱀", next: "이무기", need: 25, size: 13, segs: 13, spriteW: 300, ax: 0.88, ay: 0.46, mx: 1.0, my: 0.47 },
@@ -207,6 +321,18 @@ let invuln = 0, mouthOpen = 0, wingPhase = 0;
 let combo = 0, comboTimer = 0, maxCombo = 0;
 let stormAlt = -25, stormHitTimer = 0;
 let stamina = 100;
+
+/* ================= roguelite: 레벨 / 무기 / 패시브 ================= */
+let level = 1, levelXp = 0, levelNeed = 6, pendingLevels = 0;
+let weapons = { pearlShot: 1 };
+let passives = {};
+let wpTimers = { pearlShot: 0.4, fireBreath: 1.2, lightning: 1.6, aura: 0.8 };
+let vsProjectiles = []; // {wx,wy,vx,vy,dmg,life,pierce,color,r}
+let beams = [];         // {wx1,wy1,wx2,wy2,life}
+let orbitAngle = 0;
+let regenAcc = 0;
+let runAwarded = false, lastStonesEarned = 0;
+let currentChoices = [];
 let spawnCursor = 20;
 let endless = false, wonShown = false;
 
@@ -274,6 +400,8 @@ const comboBoxEl = document.getElementById("combo-box");
 const comboFillEl = document.getElementById("combo-fill");
 const stormDistEl = document.getElementById("storm-dist");
 const stamFillEl = document.getElementById("stam-fill");
+const levelLineEl = document.getElementById("level-line");
+const levelFillEl = document.getElementById("level-fill");
 const bannerEl = document.getElementById("banner");
 const bannerText = document.getElementById("banner-text");
 const bannerSub = document.getElementById("banner-sub");
@@ -305,6 +433,8 @@ function updateHud() {
     setTimeout(() => comboBoxEl.classList.remove("pop"), 90);
   } else comboBoxEl.textContent = "";
   comboFillEl.style.width = (combo > 0 ? clamp(comboTimer / 2.2, 0, 1) * 100 : 0) + "%";
+  if (levelLineEl) levelLineEl.textContent = "Lv " + level;
+  if (levelFillEl) levelFillEl.style.width = clamp(levelXp / Math.max(1, levelNeed), 0, 1) * 100 + "%";
   const gap = player.wy - stormAlt;
   if (state === "playing") {
     stormDistEl.textContent = gap < 0 ? "먹구름 속!" : ("먹구름까지 " + Math.floor(gap) + "m");
@@ -346,7 +476,7 @@ function gainXp(amount) {
 }
 function bumpCombo() {
   combo += 1;
-  comboTimer = 2.2;
+  comboTimer = comboDuration();
   if (combo > maxCombo) maxCombo = combo;
   if (combo > 0 && combo % 10 === 0) {
     gainXp(1);
@@ -364,6 +494,95 @@ function damagePlayer(why) {
   if (why === "storm") floaterPx(player.x, player.y - 40, "먹구름!", "#ff8a75");
   updateHud();
   if (hp <= 0) gameOver(false);
+}
+
+/* ================= roguelite: 강화 정의 / 레벨업 ================= */
+const UPGRADE_DEFS = [
+  { id: "pearlShot", kind: "무기", name: "여의주 탄", desc: "가장 가까운 적을 자동으로 쏘아맞힙니다. 레벨이 오르면 더 빨리, 더 세게 쏩니다.", max: 5 },
+  { id: "fireBreath", kind: "무기", name: "용의 불꽃", desc: "위로 불꽃을 부채꼴로 내뿜어 적 떼를 태웁니다.", max: 5 },
+  { id: "lightning", kind: "무기", name: "번개 수염", desc: "가까운 적에게 번개가 튀어 여러 적을 연쇄로 칩니다.", max: 5 },
+  { id: "orbit", kind: "무기", name: "여의주 궤도", desc: "여의주들이 몸 주변을 돌며 닿은 적을 쳐냅니다.", max: 5 },
+  { id: "aura", kind: "무기", name: "비늘 갑옷 빛", desc: "몸 주변 빛이 닿은 적에게 피해를 주고 늦춥니다.", max: 5 },
+  { id: "swiftWings", kind: "패시브", name: "가벼운 날개", desc: "날갯짓 힘이 세지고 체력 소모가 줄어듭니다.", max: 5 },
+  { id: "regenPass", kind: "패시브", name: "재생 비늘", desc: "시간이 지날수록 체력이 천천히 회복됩니다.", max: 5 },
+  { id: "magnetPass", kind: "패시브", name: "자석 비늘", desc: "여의주 흡수 범위가 넓어집니다.", max: 5 },
+  { id: "vitPass", kind: "패시브", name: "두꺼운 비늘", desc: "최대 체력 +1, 지금 체력 +1 회복.", max: 5 },
+  { id: "comboPass", kind: "패시브", name: "콤보 기억", desc: "콤보가 풀리기까지 시간이 길어집니다.", max: 5 },
+  { id: "stormPass", kind: "패시브", name: "폭풍 비늘", desc: "먹구름 폭풍이 덜 따라오릅니다.", max: 5 },
+  { id: "steerPass", kind: "패시브", name: "빠른 꺾기", desc: "좌우 방향 전환이 빨라집니다.", max: 5 },
+];
+function ownedLevel(id) {
+  return UPGRADE_DEFS.find(d => d.id === id).kind === "무기" ? (weapons[id] || 0) : (passives[id] || 0);
+}
+function levelNeedFor(lv) { return 6 + (lv - 1) * 4; }
+function comboDuration() { return 2.2 + (passives.comboPass || 0) * 0.5 + (meta.up.comboMeta || 0) * 0.8; }
+function magnetRadius() { return 3.5 + (passives.magnetPass || 0) * 1.2 + (meta.up.magnetMeta || 0) * 1.5; }
+function awardLevelXp(n) {
+  levelXp += n;
+  while (levelXp >= levelNeed) {
+    levelXp -= levelNeed;
+    level += 1;
+    pendingLevels += 1;
+    levelNeed = levelNeedFor(level);
+  }
+  if (pendingLevels > 0 && state === "playing") openLevelUp();
+  updateHud();
+}
+function buildChoices() {
+  const pool = UPGRADE_DEFS.filter(d => ownedLevel(d.id) < d.max);
+  // 섞어서 3개
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+  }
+  const picks = pool.slice(0, 3);
+  while (picks.length < 3) picks.push({ id: "healCard", kind: "보너스", name: "여의주 숨결", desc: "체력 +1 회복하고 200점.", max: 99 });
+  return picks;
+}
+function openLevelUp() {
+  state = "levelup";
+  currentChoices = buildChoices();
+  const cardsEl = document.getElementById("cards");
+  const lvlScreen = document.getElementById("levelup-screen");
+  if (cardsEl) {
+    cardsEl.innerHTML = currentChoices.map((d, i) => {
+      const cur = d.id === "healCard" ? 0 : ownedLevel(d.id);
+      const lvText = d.id === "healCard" ? "즉시 적용" : (cur === 0 ? "신규 무기/패시브" : "Lv." + cur + " → Lv." + (cur + 1));
+      return "<button type=\"button\" class=\"card\" data-idx=\"" + i + "\">" +
+        "<div class=\"card-type\">" + d.kind + "</div>" +
+        "<div class=\"card-name\">" + d.name + "</div>" +
+        "<div class=\"card-level\">" + lvText + "</div>" +
+        "<div class=\"card-desc\">" + d.desc + "</div>" +
+        "<div class=\"card-key\">키 " + (i + 1) + "</div></button>";
+    }).join("");
+  }
+  if (lvlScreen) lvlScreen.classList.remove("hidden");
+  sfx.ring();
+}
+function chooseUpgrade(idx) {
+  if (state !== "levelup") return;
+  const def = currentChoices[idx];
+  if (!def) return;
+  if (def.id === "healCard") {
+    if (hp < maxHp) hp += 1;
+    score += 200;
+  } else if (def.kind === "무기") {
+    weapons[def.id] = (weapons[def.id] || 0) + 1;
+    if (wpTimers[def.id] === undefined) wpTimers[def.id] = 0.3;
+  } else {
+    passives[def.id] = (passives[def.id] || 0) + 1;
+    if (def.id === "vitPass") { maxHp += 1; hp = Math.min(maxHp, hp + 1); }
+  }
+  floaterPx(player.x, player.y - 44, def.name + " 강화!", "#7ec8e3");
+  pendingLevels -= 1;
+  if (pendingLevels > 0) {
+    openLevelUp();
+  } else {
+    const lvlScreen = document.getElementById("levelup-screen");
+    if (lvlScreen) lvlScreen.classList.add("hidden");
+    state = "playing";
+  }
+  updateHud();
 }
 
 /* ================= 생성 ( 패턴 ) ================= */
@@ -406,11 +625,13 @@ function spawnPattern(alt) {
     else if (r2 < 0.38) type = "moth";
     const def = ENEMY_TYPES[type];
     const fromLeft = Math.random() < 0.5;
+    const elite = alt > 300 && Math.random() < 0.1;
     enemies.push({
       type, wx: fromLeft ? -6 : ww + 6, wy: alt + rand(0, 4),
       dir: fromLeft ? 1 : -1,
-      speed: rand(7, 11) * (type === "eagle" || type === "crane" ? 0.65 : 1),
-      hp: def.hp, r: def.r, phase: rand(0, TAU), shotCool: rand(1.5, 2.8),
+      speed: rand(7, 11) * (type === "eagle" || type === "crane" ? 0.65 : 1) * (elite ? 0.8 : 1),
+      hp: def.hp * (elite ? 6 : 1), r: def.r * (elite ? 1.45 : 1),
+      phase: rand(0, TAU), shotCool: rand(1.5, 2.8), elite, dead: false, orbitCd: 0, slowUntil: 0,
     });
   }
 }
@@ -439,16 +660,17 @@ function flapping() { return keys.flap || touchFlap || pointerActive; }
 function updatePlayer(dt) {
   const GRAV = 22, THRUST = 64, MAXUP = 26, MAXDOWN = -21;
   const wantFlap = flapping();
+  const wingsLv = passives.swiftWings || 0;
   if (wantFlap && stamina > 0) {
-    stamina = Math.max(0, stamina - 32 * dt);
-    player.vy += THRUST * dt;
+    stamina = Math.max(0, stamina - 32 * Math.max(0.55, 1 - wingsLv * 0.07) * dt);
+    player.vy += THRUST * (1 + wingsLv * 0.08) * dt;
     player.wingPhase += dt * 16;
     if (Math.random() < dt * 14) sfx.flap();
     if (Math.random() < dt * 30) {
       particles.push({ x: player.x - 20, y: player.y + 16, vx: -player.vx * pxm() * 0.4 - 30, vy: 70, life: 0.4, maxLife: 0.4, color: "rgba(255,255,255,0.8)", r: rand(2, 4) });
     }
   } else {
-    stamina = Math.min(100, stamina + 30 * dt);
+    stamina = Math.min(100, stamina + 30 * (1 + (meta.up.staminaMeta || 0) * 0.2) * dt);
     player.wingPhase += dt * 5;
   }
   player.vy -= GRAV * dt;
@@ -460,7 +682,7 @@ function updatePlayer(dt) {
     const targetWx = pointerX / pxm();
     steer = clamp((targetWx - player.wx) * 0.6, -1, 1);
   }
-  player.vx += steer * 58 * dt;
+  player.vx += steer * 58 * (1 + (passives.steerPass || 0) * 0.12) * dt;
   if (!steer) player.vx *= Math.exp(-2.4 * dt);
 
   // 바람 기둥
@@ -507,6 +729,7 @@ function updateStorm(dt) {
   // 멀어지면 따라잡는 고무줄: 폭풍이 적당한 거리에서 계속 압박한다
   const rubberGap = player.wy - stormAlt;
   if (rubberGap > 10) speed += clamp((rubberGap - 10) * 0.15, 0, 6);
+  speed *= Math.max(0.55, 1 - (passives.stormPass || 0) * 0.07);
   stormAlt += speed * dt;
   const gap = player.wy - stormAlt;
   if (gap < 2.5) {
@@ -527,13 +750,175 @@ function updateCombo(dt) {
   }
 }
 
+function killEnemy(e) {
+  if (e.dead) return;
+  e.dead = true;
+  e.hp = 0;
+  const def = ENEMY_TYPES[e.type];
+  bumpCombo();
+  const eliteMult = e.elite ? 3 : 1;
+  score += def.score * eliteMult * comboMult();
+  gainXp(def.xp * (e.elite ? 2 : 1));
+  awardLevelXp(def.xp * (e.elite ? 2 : 1));
+  burstWorld(e.wx, e.wy, "#ffd97a", e.elite ? 34 : 20, 260);
+  const sp = toScreen(e.wx, e.wy);
+  floaterPx(sp.x, sp.y - 26, "+" + def.score * eliteMult);
+  sfx.boom();
+  if (e.elite) {
+    // 엘리트 보상: 상자처럼 체력 회복 + 영혼석 1개
+    if (hp < maxHp) hp += 1;
+    score += 200;
+    meta.stones += 1;
+    saveMeta();
+    floaterPx(sp.x, sp.y - 50, "엘리트 처치! 영혼석 +1", "#ffe08a");
+    updateHud();
+  }
+  // 가끔 작은 여의주 드롭
+  if (Math.random() < 0.4) {
+    pearls.push({ wx: e.wx, wy: e.wy, r: 0.7, golden: false, phase: rand(0, TAU), taken: false });
+  }
+}
+function damageEnemy(e, dmg) {
+  if (e.dead) return;
+  e.hp -= dmg;
+  burstWorld(e.wx, e.wy, "#ffe9b0", 5, 130);
+  if (e.hp <= 0) killEnemy(e);
+}
+
+function nearestEnemy(maxDist, fromWx, fromWy) {
+  let best = null, bestD = maxDist;
+  enemies.forEach(e => {
+    if (e.dead) return;
+    const d = Math.hypot(e.wx - fromWx, e.wy - fromWy);
+    if (d < bestD) { bestD = d; best = e; }
+  });
+  return best;
+}
+function updateWeapons(dt) {
+  // 여의주 탄: 가장 가까운 적 자동 조준
+  if (weapons.pearlShot) {
+    wpTimers.pearlShot -= dt;
+    if (wpTimers.pearlShot <= 0) {
+      const lv = weapons.pearlShot;
+      const target = nearestEnemy(19, player.wx, player.wy);
+      if (target) {
+        const dx = target.wx - player.wx, dy = target.wy - player.wy;
+        const len = Math.hypot(dx, dy) || 1;
+        vsProjectiles.push({
+          wx: player.wx, wy: player.wy, vx: dx / len * 38, vy: dy / len * 38,
+          dmg: 1 + lv, life: 2.2, pierce: lv >= 3 ? 1 : 0, color: "#ffe08a", r: 0.55,
+        });
+        mouthOpen = 1;
+        wpTimers.pearlShot = Math.max(0.45, 1.15 - lv * 0.13);
+      } else wpTimers.pearlShot = 0.25;
+    }
+  }
+  // 용의 불꽃: 위쪽 부채꼴
+  if (weapons.fireBreath) {
+    wpTimers.fireBreath -= dt;
+    if (wpTimers.fireBreath <= 0) {
+      const lv = weapons.fireBreath;
+      const n = 2 + lv;
+      for (let i = 0; i < n; i++) {
+        const spread = (i - (n - 1) / 2) * 0.22;
+        vsProjectiles.push({
+          wx: player.wx + Math.sin(spread) * 2, wy: player.wy + 2,
+          vx: Math.sin(spread) * 30, vy: Math.cos(spread) * 30,
+          dmg: 1 + lv, life: 1.15, pierce: 1, color: "#ff7a33", r: 0.8,
+        });
+      }
+      burstPx(player.x, player.y - 24, "#ff9a3d", 8, 140);
+      sfx.flap();
+      wpTimers.fireBreath = Math.max(1.1, 2.4 - lv * 0.25);
+    }
+  }
+  // 번개 수염: 연쇄 번개
+  if (weapons.lightning) {
+    wpTimers.lightning -= dt;
+    if (wpTimers.lightning <= 0) {
+      const lv = weapons.lightning;
+      let fromX = player.wx, fromY = player.wy;
+      let hitOne = false;
+      const hitSet = new Set();
+      for (let chain = 0; chain < lv + 1; chain++) {
+        let best = null, bestD = chain === 0 ? 19 : 10;
+        enemies.forEach(e => {
+          if (e.dead || hitSet.has(e)) return;
+          const d = Math.hypot(e.wx - fromX, e.wy - fromY);
+          if (d < bestD) { bestD = d; best = e; }
+        });
+        if (!best) break;
+        hitSet.add(best);
+        beams.push({ wx1: fromX, wy1: fromY, wx2: best.wx, wy2: best.wy, life: 0.2 });
+        damageEnemy(best, 1 + lv);
+        fromX = best.wx; fromY = best.wy;
+        hitOne = true;
+      }
+      if (hitOne) sfx.ring();
+      wpTimers.lightning = Math.max(1.4, 3.2 - lv * 0.3);
+    }
+  }
+  // 여의주 궤도
+  if (weapons.orbit) {
+    orbitAngle += dt * 2.6;
+    const lv = weapons.orbit;
+    const radius = 3.4;
+    for (let i = 0; i < lv; i++) {
+      const a = orbitAngle + i * TAU / lv;
+      const ox = player.wx + Math.cos(a) * radius;
+      const oy = player.wy + Math.sin(a) * radius;
+      enemies.forEach(e => {
+        if (e.dead) return;
+        e.orbitCd = Math.max(0, (e.orbitCd || 0) - dt);
+        if (e.orbitCd <= 0 && Math.hypot(e.wx - ox, e.wy - oy) < 1.1 + e.r) {
+          e.orbitCd = 0.6;
+          damageEnemy(e, 1 + Math.floor(lv / 2));
+          const dx = e.wx - player.wx, dy = e.wy - player.wy;
+          const len = Math.hypot(dx, dy) || 1;
+          e.wx += dx / len * 1.6; e.wy += dy / len * 1.6;
+        }
+      });
+    }
+  }
+  // 비늘 갑옷 빛: 주기 펄스 + 둔화
+  if (weapons.aura) {
+    wpTimers.aura -= dt;
+    const lv = weapons.aura;
+    const radius = 3 + lv * 1.1;
+    if (wpTimers.aura <= 0) {
+      enemies.forEach(e => {
+        if (!e.dead && Math.hypot(e.wx - player.wx, e.wy - player.wy) < radius + e.r) {
+          e.slowUntil = t + 0.7;
+          damageEnemy(e, 1 + lv);
+        }
+      });
+      burstPx(player.x, player.y, "rgba(255,224,138,0.8)", 10, 120);
+      wpTimers.aura = 1.0;
+    }
+  }
+  // 투사체 이동/충돌
+  vsProjectiles.forEach(p => {
+    p.wx += p.vx * dt; p.wy += p.vy * dt; p.life -= dt;
+    enemies.forEach(e => {
+      if (e.dead || p.life <= 0) return;
+      if (Math.hypot(e.wx - p.wx, e.wy - p.wy) < e.r + p.r + 0.4) {
+        damageEnemy(e, p.dmg);
+        if (p.pierce > 0) p.pierce -= 1; else p.life = 0;
+      }
+    });
+  });
+  vsProjectiles = vsProjectiles.filter(p => p.life > 0);
+  beams.forEach(b => { b.life -= dt; });
+  beams = beams.filter(b => b.life > 0);
+}
+
 function updateWorldObjects(dt) {
   // 여의주: 자석 + 수집
   pearls.forEach(p => {
     if (p.taken) return;
     const dx = player.wx - p.wx, dy = player.wy - p.wy;
     const d = Math.hypot(dx, dy);
-    if (d < 3.5 && d > 0.01) { p.wx += dx / d * 7 * dt; p.wy += dy / d * 7 * dt; }
+    if (d < magnetRadius() && d > 0.01) { p.wx += dx / d * 7 * dt; p.wy += dy / d * 7 * dt; }
     if (d < 1.7 + p.r) {
       p.taken = true;
       orbCount += 1;
@@ -541,6 +926,7 @@ function updateWorldObjects(dt) {
       const gain = p.golden ? 3 : 1;
       score += (p.golden ? 150 : 30) * comboMult();
       gainXp(gain);
+      awardLevelXp(gain);
       if (p.golden) stormAlt -= 2;
       burstWorld(p.wx, p.wy, "#ffd97a", p.golden ? 18 : 10, 170);
       floaterPx(player.x + 26, player.y - 36, (p.golden ? "황금 여의주 +" : "여의주 +") + gain, "#ffe08a");
@@ -569,7 +955,7 @@ function updateWorldObjects(dt) {
   // 적
   enemies.forEach(e => {
     e.phase += dt * 6;
-    e.wx += e.dir * e.speed * dt;
+    e.wx += e.dir * e.speed * (t < (e.slowUntil || 0) ? 0.55 : 1) * dt;
     if (e.type === "crow") {
       e.wy += Math.sin(t * 3 + e.phase) * 3.2 * dt;
     } else if (e.type === "moth") {
@@ -599,26 +985,17 @@ function updateWorldObjects(dt) {
   // 적과 충돌: 돌진 중이면 물리치고, 평소면 서로 상처
   const diving = player.vy < -10;
   enemies.forEach(e => {
+    if (e.dead) return;
     const d = Math.hypot(player.wx - e.wx, player.wy - e.wy);
     if (d < 1.5 + e.r) {
-      e.hp -= diving ? 99 : 1;
-      burstWorld(e.wx, e.wy, e.flashColor || "#c8b8a8", 14, 220);
-      if (e.hp <= 0) {
-        bumpCombo();
-        const def = ENEMY_TYPES[e.type];
-        score += def.score * comboMult();
-        gainXp(def.xp);
-        burstWorld(e.wx, e.wy, "#ffd97a", 20, 260);
-        const sp = toScreen(e.wx, e.wy);
-        floaterPx(sp.x, sp.y - 26, "+" + def.score);
-        sfx.boom();
-      } else {
+      damageEnemy(e, diving ? 99 : 1);
+      if (!e.dead) {
         damagePlayer("enemy");
         player.vy = Math.max(player.vy, 8);
       }
     }
   });
-  enemies = enemies.filter(e => e.hp > 0);
+  enemies = enemies.filter(e => !e.dead);
 }
 
 /* ================= 그리기 ================= */
@@ -837,6 +1214,70 @@ function drawStorm() {
   }
 }
 
+function drawWeaponFx() {
+  // 비늘 갑옷 빛 범위
+  if (weapons.aura) {
+    const radius = (3 + weapons.aura * 1.1) * pxm();
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,224,138," + (0.35 + Math.sin(t * 5) * 0.12).toFixed(3) + ")";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(player.x, player.y, radius, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+  // 여의주 궤도
+  if (weapons.orbit) {
+    const radius = 3.4 * pxm();
+    for (let i = 0; i < weapons.orbit; i++) {
+      const a = orbitAngle + i * TAU / weapons.orbit;
+      const ox = player.x + Math.cos(a) * radius;
+      const oy = player.y + Math.sin(a) * radius;
+      const r = Math.max(5, pxm() * 0.55);
+      const grad = ctx.createRadialGradient(ox - r * 0.35, oy - r * 0.35, r * 0.15, ox, oy, r);
+      grad.addColorStop(0, "#fff7d6");
+      grad.addColorStop(0.55, "#e8c85a");
+      grad.addColorStop(1, "#a8842a");
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(ox, oy, r, 0, TAU); ctx.fill();
+    }
+  }
+  // 투사체
+  vsProjectiles.forEach(p => {
+    const s = toScreen(p.wx, p.wy);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(3, p.r * pxm() * 0.8), 0, TAU); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath(); ctx.arc(s.x + 2, s.y - 2, Math.max(1.5, p.r * pxm() * 0.3), 0, TAU); ctx.fill();
+  });
+  // 번개 빔
+  beams.forEach(b => {
+    const a1 = toScreen(b.wx1, b.wy1), a2 = toScreen(b.wx2, b.wy2);
+    ctx.save();
+    ctx.globalAlpha = clamp(b.life / 0.2, 0, 1);
+    ctx.strokeStyle = "#ffd23d";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(a1.x, a1.y);
+    const mx = (a1.x + a2.x) / 2 + rand(-14, 14), my = (a1.y + a2.y) / 2 + rand(-14, 14);
+    ctx.lineTo(mx, my);
+    ctx.lineTo(a2.x, a2.y);
+    ctx.stroke();
+    ctx.strokeStyle = "#fffdf0";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  });
+  // 엘리트 표시 고리
+  enemies.forEach(e => {
+    if (!e.elite || e.dead) return;
+    const p = toScreen(e.wx, e.wy);
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,190,40," + (0.65 + Math.sin(t * 6) * 0.25).toFixed(3) + ")";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(p.x, p.y, e.r * pxm() * 1.18, 0, TAU); ctx.stroke();
+    ctx.restore();
+  });
+}
+
 function playerSpriteMetrics() {
   const st = STAGES[stage];
   const key = SPRITE_KEYS[stage];
@@ -963,6 +1404,7 @@ function draw() {
   rings.forEach(drawRing);
   cloudsW.filter(c => c.layer === 1).forEach(drawWorldCloud);
   enemies.forEach(drawEnemy);
+  drawWeaponFx();
   drawStorm();
   if (state !== "over") drawPlayer();
 
@@ -1020,6 +1462,14 @@ function update(dt) {
     // 카메라 결과로 화면 좌표 갱신 (updatePlayer에서 계산됨)
     updateStorm(dt);
     updateCombo(dt);
+    if (passives.regenPass) {
+      regenAcc += dt * passives.regenPass * 0.05;
+      if (regenAcc >= 1) {
+        regenAcc -= 1;
+        if (hp < maxHp) { hp += 1; updateHud(); }
+      }
+    }
+    updateWeapons(dt);
     ensureSpawned();
     updateWorldObjects(dt);
     pruneWorld();
@@ -1029,6 +1479,7 @@ function update(dt) {
     comboFillEl.style.width = (combo > 0 ? clamp(comboTimer / 2.2, 0, 1) * 100 : 0) + "%";
     stamFillEl.style.width = stamina + "%";
     stamFillEl.style.background = stamina < 25 ? "#ff8a75" : "#7ec8e3";
+    if (levelFillEl) levelFillEl.style.width = clamp(levelXp / Math.max(1, levelNeed), 0, 1) * 100 + "%";
     const gap = player.wy - stormAlt;
     stormDistEl.textContent = gap < 0 ? "먹구름 속!" : ("먹구름까지 " + Math.floor(gap) + "m");
     stormDistEl.classList.toggle("danger", gap < 15);
@@ -1063,7 +1514,14 @@ const touchUi = document.getElementById("touch-ui");
 
 function resetWorld() {
   playTime = 0; score = 0; scoreFrac = 0; orbCount = 0; xp = 0; stage = 0;
-  hp = 3; maxHp = 3;
+  maxHp = 3 + (meta.up.vitalityMeta || 0);
+  hp = maxHp;
+  level = 1; levelXp = 0; levelNeed = levelNeedFor(1); pendingLevels = 0;
+  weapons = { pearlShot: 1 };
+  passives = {};
+  wpTimers = { pearlShot: 0.4, fireBreath: 1.2, lightning: 1.6, aura: 0.8 };
+  vsProjectiles = []; beams = []; orbitAngle = 0; regenAcc = 0;
+  runAwarded = false; lastStonesEarned = 0; currentChoices = [];
   combo = 0; comboTimer = 0; maxCombo = 0;
   stormAlt = -25; stormHitTimer = 0; stamina = 100;
   spawnCursor = 14; endless = false; wonShown = false;
@@ -1084,6 +1542,7 @@ function startGame() {
   startScreen.classList.add("hidden");
   winScreen.classList.add("hidden");
   overScreen.classList.add("hidden");
+  document.getElementById("levelup-screen").classList.add("hidden");
   hudEl.style.display = "flex";
   keysHint.style.display = "block";
   touchUi.classList.add("playing");
@@ -1098,18 +1557,31 @@ function fmtTime(sec) {
   const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
   return m + "분 " + s + "초";
 }
+function awardRunEnd(won) {
+  if (runAwarded) return;
+  runAwarded = true;
+  lastStonesEarned = Math.floor(score / 800) + Math.floor(Math.max(0, player.wy) / 120) + (won ? 5 : 0);
+  meta.stones += lastStonesEarned;
+  meta.bestAlt = Math.max(meta.bestAlt, Math.floor(Math.max(0, player.wy)));
+  meta.bestCombo = Math.max(meta.bestCombo, maxCombo);
+  if (won) meta.ascensions += 1;
+  saveMeta();
+  renderMetaShop();
+}
 function gameWon() {
+  awardRunEnd(true);
   state = "won";
   flash = 1;
   burstPx(player.x, player.y, "#ffd97a", 60, 340);
   sfx.evolve();
   winStats.innerHTML =
     "최종 진화 <b>" + STAGES[stage].name + "</b> &nbsp;·&nbsp; 점수 <b>" + score + "점</b><br>" +
-    "여의주 <b>" + orbCount + "개</b> &nbsp;·&nbsp; 최대 콤보 <b>" + maxCombo + "</b> &nbsp;·&nbsp; 시간 <b>" + fmtTime(playTime) + "</b>";
+    "여의주 <b>" + orbCount + "개</b> &nbsp;·&nbsp; 최대 콤보 <b>" + maxCombo + "</b> &nbsp;·&nbsp; 레벨 <b>" + level + "</b> &nbsp;·&nbsp; 시간 <b>" + fmtTime(playTime) + "</b><br>영혼석 <b>+" + lastStonesEarned + "개</b> 획득 (상점에서 강화 구매 가능)";
   setTimeout(() => { if (state === "won") winScreen.classList.remove("hidden"); }, 700);
   touchUi.classList.remove("playing");
 }
 function gameOver(won) {
+  awardRunEnd(false);
   state = "over";
   burstPx(player.x, player.y, STAGES[stage] ? "#ffd97a" : "#ffffff", 30, 260);
   shake = 14;
@@ -1120,10 +1592,18 @@ function gameOver(won) {
     : "먹구름이 뱀을 삼켰습니다";
   overStats.innerHTML =
     "닿은 고도 <b>" + Math.max(0, Math.floor(player.wy)) + "m</b> &nbsp;·&nbsp; 최종 진화 <b>" + STAGES[stage].name + "</b><br>" +
-    "점수 <b>" + score + "점</b> &nbsp;·&nbsp; 여의주 <b>" + orbCount + "개</b> &nbsp;·&nbsp; 최대 콤보 <b>" + maxCombo + "</b> &nbsp;·&nbsp; 시간 <b>" + fmtTime(playTime) + "</b>";
+    "점수 <b>" + score + "점</b> &nbsp;·&nbsp; 여의주 <b>" + orbCount + "개</b> &nbsp;·&nbsp; 최대 콤보 <b>" + maxCombo + "</b> &nbsp;·&nbsp; 레벨 <b>" + level + "</b> &nbsp;·&nbsp; 시간 <b>" + fmtTime(playTime) + "</b><br>영혼석 <b>+" + lastStonesEarned + "개</b> 획득 (상점에서 강화 구매 가능)";
   setTimeout(() => { if (state === "over") overScreen.classList.remove("hidden"); }, 650);
   touchUi.classList.remove("playing");
 }
+document.getElementById("cards").addEventListener("click", (ev) => {
+  const btn = ev.target && ev.target.closest ? ev.target.closest("button[data-idx]") : null;
+  if (btn) chooseUpgrade(parseInt(btn.getAttribute("data-idx"), 10) || 0);
+});
+document.getElementById("meta-shop").addEventListener("click", (ev) => {
+  const btn = ev.target && ev.target.closest ? ev.target.closest("button[data-id]") : null;
+  if (btn && !btn.disabled) buyMeta(btn.getAttribute("data-id"));
+});
 document.getElementById("start-btn").addEventListener("click", startGame);
 document.getElementById("restart-btn").addEventListener("click", startGame);
 document.getElementById("win-restart-btn").addEventListener("click", startGame);
@@ -1150,6 +1630,9 @@ window.addEventListener("keydown", (ev) => {
     case "Enter":
       if (state === "menu" || state === "over") startGame();
       break;
+    case "Digit1": if (state === "levelup") chooseUpgrade(0); break;
+    case "Digit2": if (state === "levelup") chooseUpgrade(1); break;
+    case "Digit3": if (state === "levelup") chooseUpgrade(2); break;
   }
 });
 window.addEventListener("keyup", (ev) => {
@@ -1205,6 +1688,7 @@ function frame(ts) {
 /* ================= 초기화 ================= */
 resetWorld();
 state = "menu";
+renderMetaShop();
 updateHud();
 requestAnimationFrame(frame);
 </script>
